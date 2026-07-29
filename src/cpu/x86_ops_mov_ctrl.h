@@ -1,3 +1,155 @@
+/*
+ * Intel 80386 TR6/TR7 TLB confidence-test model.
+ *
+ * The HP D2360 BIOS performs the architecturally documented 80386 TLB test as
+ * part of its MPU confidence test.  Treating TR6 and TR7 as plain storage makes
+ * that lookup test fail and produces "FATAL ERROR: MPU is not functioning
+ * correctly".  This small diagnostic model implements the test-register
+ * command protocol without coupling it to 86Box's runtime MMU/TLB internals.
+ *
+ * It is generic 80386 behaviour, not an HP-specific bypass: only explicit MOV
+ * accesses to TR6/TR7 use this state, and normal address translation continues
+ * through the existing 86Box MMU path.
+ */
+typedef struct {
+    /* Page-aligned addresses and the three attributes compared by TR6. */
+    uint32_t linear;
+    uint32_t physical;
+    uint8_t  valid;
+    uint8_t  dirty;
+    uint8_t  user;
+    uint8_t  writable;
+} i386tr_entry_t;
+
+/* The 80386 diagnostic array exposes eight rows with four associative ways. */
+static i386tr_entry_t i386tr_entries[8][4];
+
+/*
+ * Invalidate diagnostic entries when CR3 is loaded.  A real MOV CR3 flushes
+ * the processor TLB, so retaining confidence-test entries across that event
+ * would be architecturally inconsistent.
+ */
+static void
+i386tr_invalidate(void)
+{
+    unsigned int row;
+    unsigned int way;
+
+    for (row = 0; row < 8; row++) {
+        for (way = 0; way < 4; way++)
+            i386tr_entries[row][way].valid = 0;
+    }
+}
+
+/*
+ * Decode one TR6 two-bit attribute command.  Intel encodes 01 as value zero
+ * and 10 as value one; 00 and 11 are undefined and are not accepted as a hit.
+ */
+static uint8_t
+i386tr_attribute_value(uint32_t command, unsigned int high_bit)
+{
+    const uint32_t pair = (command >> (high_bit - 1)) & 3;
+
+    return (pair == 2);
+}
+
+/* Return whether a stored attribute satisfies its defined TR6 lookup pair. */
+static int
+i386tr_attribute_matches(uint32_t command, unsigned int high_bit, uint8_t value)
+{
+    const uint32_t pair = (command >> (high_bit - 1)) & 3;
+
+    if (pair == 1)
+        return value == 0;
+    if (pair == 2)
+        return value != 0;
+
+    return 0;
+}
+
+/* Encode a matched entry's valid/dirty/user/write fields into returned TR6. */
+static uint32_t
+i386tr_encode_attributes(const i386tr_entry_t *entry)
+{
+    uint32_t value = entry->valid ? 0x00000800 : 0;
+
+    value |= entry->dirty    ? 0x00000400 : 0x00000200;
+    value |= entry->user     ? 0x00000100 : 0x00000080;
+    value |= entry->writable ? 0x00000040 : 0x00000020;
+
+    return value;
+}
+
+/*
+ * Execute an 80386 TR6 command.
+ *
+ * command.bit0 = 0 writes a diagnostic entry selected by TR6.row and TR7.REP.
+ * command.bit0 = 1 searches all four ways in that row.  A unique match returns
+ * the physical page and sets TR7.HT; a miss or duplicate match clears HT.
+ */
+static void
+i386tr_command(uint32_t command)
+{
+    const unsigned int row = (command >> 12) & 7;
+    unsigned int       way;
+
+    /* TR6 always retains the submitted command before result fields are added. */
+    _tr[6] = command;
+
+    if (!(command & 1)) {
+        i386tr_entry_t *entry;
+
+        /*
+         * For a diagnostic write, TR7.HT arms the operation and TR7.REP
+         * chooses one of the four associative ways.  An unarmed write is a
+         * no-op, matching the documented confidence-test protocol.
+         */
+        if (!(_tr[7] & 0x10))
+            return;
+
+        way   = (_tr[7] >> 2) & 3;
+        entry = &i386tr_entries[row][way];
+
+        entry->linear   = command & 0xfffff000;
+        entry->physical = _tr[7] & 0xfffff000;
+        entry->valid    = (command >> 11) & 1;
+        entry->dirty    = i386tr_attribute_value(command, 10);
+        entry->user     = i386tr_attribute_value(command, 8);
+        entry->writable = i386tr_attribute_value(command, 6);
+        return;
+    }
+
+    {
+        unsigned int hit_count = 0;
+        unsigned int hit_way   = 0;
+
+        /* Search the four ways in the selected row using TR6's compare fields. */
+        for (way = 0; way < 4; way++) {
+            const i386tr_entry_t *entry = &i386tr_entries[row][way];
+
+            if ((entry->linear == (command & 0xfffff000)) &&
+                (entry->valid == ((command >> 11) & 1)) &&
+                i386tr_attribute_matches(command, 10, entry->dirty) &&
+                i386tr_attribute_matches(command, 8, entry->user) &&
+                i386tr_attribute_matches(command, 6, entry->writable)) {
+                hit_count++;
+                hit_way = way;
+            }
+        }
+
+        if (hit_count == 1) {
+            const i386tr_entry_t *entry = &i386tr_entries[row][hit_way];
+
+            _tr[6] = (command & 0xfffff001) | i386tr_encode_attributes(entry);
+            _tr[7] = entry->physical | 0x10 | (hit_way << 2);
+        } else {
+            /* Only the hit indication is architecturally useful on failure. */
+            _tr[7] &= ~0x10U;
+        }
+    }
+}
+
+
 static int
 opMOV_r_CRx_a16(uint32_t fetchdat)
 {
@@ -217,6 +369,8 @@ opMOV_CRx_r_a16(uint32_t fetchdat)
             break;
         case 3:
             cr3 = cpu_state.regs[cpu_rm].l;
+            /* MOV CR3 flushes both the real and diagnostic 80386 TLB state. */
+            i386tr_invalidate();
             flushmmucache();
             break;
         case 4:
@@ -281,6 +435,8 @@ opMOV_CRx_r_a32(uint32_t fetchdat)
             break;
         case 3:
             cr3 = cpu_state.regs[cpu_rm].l;
+            /* MOV CR3 flushes both the real and diagnostic 80386 TLB state. */
+            i386tr_invalidate();
             flushmmucache();
             break;
         case 4:
@@ -450,7 +606,12 @@ opMOV_TRx_r(void)
     int      i;
     int      ctl;
 
-    _tr[cpu_reg] = cpu_state.regs[cpu_rm].l;
+    /* On an 80386, a TR6 write executes the TLB-test command protocol. */
+    if (is386 && (cpu_reg == 6))
+        i386tr_command(cpu_state.regs[cpu_rm].l);
+    else
+        _tr[cpu_reg] = cpu_state.regs[cpu_rm].l;
+
     base         = _tr[4] & 0xfffff800;
     ctl          = _tr[5] & 3;
     switch (cpu_reg) {
