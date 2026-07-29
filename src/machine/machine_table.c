@@ -150,6 +150,7 @@ const machine_filter_t machine_chipsets[] = {
     { "STPC Elite",                 MACHINE_CHIPSET_STPC_ELITE          },
     { "STPC Atlas",                 MACHINE_CHIPSET_STPC_ATLAS          },
     { "Symphony SL82C460 Haydn II", MACHINE_CHIPSET_SYMPHONY_SL82C460   },
+    { "Texas Instruments TACT83000", MACHINE_CHIPSET_TI_TACT83000       },
     { "UMC UM82C480",               MACHINE_CHIPSET_UMC_UM82C480        },
     { "UMC UM82C491",               MACHINE_CHIPSET_UMC_UM82C491        },
     { "UMC UM8881",                 MACHINE_CHIPSET_UMC_UM8881          },
@@ -5662,6 +5663,54 @@ const machine_t machines[] = {
     },
 
     /* 386SX machines */
+    /* Has HP-HIL controller (not emulated). */
+    {
+        .name              = "[TACT83000] HP Vectra 386/20N",
+        .internal_name     = "hpvectra386n",
+        .type              = MACHINE_TYPE_386SX,
+        .chipset           = MACHINE_CHIPSET_TI_TACT83000,
+        .init              = machine_at_hpvectra386n_init,
+        .p1_handler        = machine_generic_p1_handler,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package     = CPU_PKG_386SX,
+            .block       = CPU_BLOCK_NONE,
+            .min_bus     = 16000000,
+            .max_bus     = 20000000,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi   = 0,
+            .max_multi   = 0
+        },
+        .bus_flags = MACHINE_PS2,
+        .flags     = MACHINE_VIDEO,
+        .ram       = {
+            .min  = 2048,
+            .max  = 16384,
+            .step = 2048
+        },
+        .nvrmask                  = 127,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = &kbc_at_device,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = &nvr_at_device,
+        .nvr_params               = NVR_AT,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0x000004f0,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = NULL,
+        .kbd_device               = NULL,
+        .fdc_device               = NULL,
+        .vid_device               = &hpvectra386n_ht208_device,
+        .snd_device               = NULL,
+        .net_device               = NULL,
+        .aliases                  = { "" }
+    },
     /* ISA slots available because an official IBM expansion for that existed. */
     /* Has IBM PS/2 Type 1 KBC firmware. */
     {

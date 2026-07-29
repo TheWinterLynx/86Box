@@ -288,6 +288,7 @@ enum {
     MACHINE_CHIPSET_STPC_ELITE,
     MACHINE_CHIPSET_STPC_ATLAS,
     MACHINE_CHIPSET_SYMPHONY_SL82C460,
+    MACHINE_CHIPSET_TI_TACT83000,
     MACHINE_CHIPSET_UMC_UM82C480,
     MACHINE_CHIPSET_UMC_UM82C491,
     MACHINE_CHIPSET_UMC_UM8881,
@@ -565,6 +566,12 @@ extern int             machine_at_spc4620p_init(const machine_t *);
 extern int             machine_at_senor_scat286_init(const machine_t *);
 
 /* m_at_386sx.c */
+/* Texas Instruments TACT83000 / HP Vectra 386N */
+#ifdef EMU_DEVICE_H
+extern const device_t  hpvectra386n_board_device;
+#endif
+extern int             machine_at_hpvectra386n_init(const machine_t *);
+
 /* ISA */
 extern int             machine_at_pc916sx_init(const machine_t *);
 extern int             machine_at_quadt386sx_init(const machine_t *);
