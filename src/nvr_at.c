@@ -677,7 +677,17 @@ nvr_write(uint16_t addr, uint8_t val, void *priv)
         if (local->bank[addr_id] == 0xff)
             return;
 #endif
-        nvr_reg_write(local->addr[addr_id], val, priv);
+        const uint16_t reg = local->addr[addr_id];
+
+        nvr_reg_write(reg, val, priv);
+
+        if (nvr->write_hook != NULL) {
+            nvr->write_hook(nvr,
+                            reg,
+                            val,
+                            nvr->regs[reg],
+                            nvr->write_hook_priv);
+        }
     } else {
         local->addr[addr_id] = (val & (nvr->size - 1));
         /* Some chipsets use a 256 byte NVRAM but ports 70h and 71h always access only 128 bytes. */
@@ -706,6 +716,27 @@ nvr_get_index(void *priv, uint8_t addr_id)
     ret = local->addr[addr_id];
 
     return ret;
+}
+
+/* Install or remove the optional system-board CMOS hooks. */
+void
+nvr_at_set_read_hook(nvr_t *nvr, nvr_read_hook_t hook, void *priv)
+{
+    if (nvr == NULL)
+        return;
+
+    nvr->read_hook      = hook;
+    nvr->read_hook_priv = (hook != NULL) ? priv : NULL;
+}
+
+void
+nvr_at_set_write_hook(nvr_t *nvr, nvr_write_hook_t hook, void *priv)
+{
+    if (nvr == NULL)
+        return;
+
+    nvr->write_hook      = hook;
+    nvr->write_hook_priv = (hook != NULL) ? priv : NULL;
 }
 
 /* Read from one of the NVR registers. */
@@ -910,6 +941,13 @@ nvr_read(uint16_t addr, void *priv)
             ret &= 0x80;
         if (alt_access)
             ret = (ret & 0x7f) | (nmi_mask ? 0x00 : 0x80);
+    }
+
+    if ((addr & 1) && (nvr->read_hook != NULL)) {
+        ret = nvr->read_hook(nvr,
+                             local->addr[addr_id],
+                             ret,
+                             nvr->read_hook_priv);
     }
 
     return ret;

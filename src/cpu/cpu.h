@@ -746,9 +746,12 @@ extern void x87_dumpregs(void);
 extern void x87_reset(void);
 #endif
 
-extern int  cpu_effective;
-extern int  cpu_alt_reset;
-extern void cpu_dynamic_switch(int new_cpu);
+extern int      cpu_effective;
+extern int      cpu_alt_reset;
+/* Effective scheduler clock; configured CPU identity remains unchanged. */
+extern uint32_t cpu_get_effective_speed(void);
+extern void     cpu_set_effective_speed(uint32_t speed);
+extern void     cpu_dynamic_switch(int new_cpu);
 
 extern void cpu_ven_reset(void);
 extern void update_tsc(void);

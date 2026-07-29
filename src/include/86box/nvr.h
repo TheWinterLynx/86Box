@@ -128,6 +128,21 @@
                                  NVR_CENTURY_ALT | FLAG_NO_NMI | FLAG_FIXED_SIZE)
 
 #ifdef _TIMER_H_
+struct _nvr_;
+
+/* Optional machine-owned transformation of values read through the data port. */
+typedef uint8_t (*nvr_read_hook_t)(struct _nvr_ *nvr,
+                                   uint16_t reg,
+                                   uint8_t value,
+                                   void *priv);
+
+/* Optional notification after a write has been processed by the generic NVR. */
+typedef void (*nvr_write_hook_t)(struct _nvr_ *nvr,
+                                 uint16_t reg,
+                                 uint8_t requested_value,
+                                 uint8_t effective_value,
+                                 void *priv);
+
 /* Define a generic RTC/NVRAM device. */
 typedef struct _nvr_ {
     char    *fn;   /* pathname of image file */
@@ -145,6 +160,12 @@ typedef struct _nvr_ {
     void (*start)(struct _nvr_ *);
     void (*tick)(struct _nvr_ *);
     void (*ven_save)(void);
+
+    /* Optional system-board hooks; NULL preserves generic behaviour. */
+    nvr_read_hook_t  read_hook;
+    void            *read_hook_priv;
+    nvr_write_hook_t write_hook;
+    void            *write_hook_priv;
 
     uint8_t regs[NVR_MAXSIZE]; /* these are the registers */
 } nvr_t;
@@ -170,6 +191,8 @@ extern void nvr_time_get(void *priv);
 extern void nvr_time_set(void *priv);
 
 extern void nvr_reg_write(uint16_t reg, uint8_t val, void *priv);
+extern void nvr_at_set_read_hook(nvr_t *nvr, nvr_read_hook_t hook, void *priv);
+extern void nvr_at_set_write_hook(nvr_t *nvr, nvr_write_hook_t hook, void *priv);
 extern void nvr_at_handler(int set, uint16_t base, nvr_t *nvr);
 extern void nvr_at_sec_handler(int set, uint16_t base, nvr_t *nvr);
 extern void nvr_at_index_read_handler(int set, uint16_t base, nvr_t *nvr);

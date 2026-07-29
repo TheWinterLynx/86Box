@@ -1392,7 +1392,8 @@ pc_speed_changed(void)
 {
     if (cpu_s != NULL) {
         if (cpu_s->cpu_type >= CPU_286)
-            pit_set_clock(cpu_s->rspeed);
+            /* A chipset may alter execution rate without changing CPU identity. */
+            pit_set_clock(cpu_get_effective_speed());
         else
             pit_set_clock((uint32_t) 14318184.0);
     }
@@ -2007,7 +2008,8 @@ pc_run(void)
 
     /* Run a block of code. */
     startblit();
-    cpu_exec((int32_t) cpu_s->rspeed / (force_10ms ? 100 : 1000));
+    /* Execute the time slice at the machine/chipset effective CPU rate. */
+    cpu_exec((int32_t) cpu_get_effective_speed() / (force_10ms ? 100 : 1000));
     ack_pause();
 #ifdef USE_GDBSTUB /* avoid a KBC FIFO overflow when CPU emulation is stalled */
     if (gdbstub_step == GDBSTUB_EXEC) {

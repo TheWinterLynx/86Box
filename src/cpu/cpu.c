@@ -270,6 +270,19 @@ cyrix_t cyrix;
 cpu_family_t *cpu_f;
 CPU          *cpu_s;
 
+/*
+ * Optional runtime CPU-clock override supplied by a machine or chipset.
+ *
+ * cpu_s->rspeed remains the user's configured processor speed and therefore
+ * continues to define CPU identity, bus/memory timing selection and UI state.
+ * This separate value changes only the rate used by the execution scheduler
+ * and the PIT clock update path.  Zero means "use cpu_s->rspeed".
+ *
+ * The separation is required by boards such as the HP D2360, whose CS8233 can
+ * temporarily slow the installed 386DX/25 without selecting a different CPU.
+ */
+static uint32_t cpu_effective_speed_override = 0;
+
 uint8_t do_translate  = 0;
 uint8_t do_translate2 = 0;
 
@@ -319,6 +332,43 @@ int
 cpu_has_feature(int feature)
 {
     return cpu_features & feature;
+}
+
+/*
+ * Return the clock rate that currently drives CPU execution and PIT-derived
+ * timing.  Callers that need the configured processor identity must continue
+ * to use cpu_s->rspeed instead.
+ */
+uint32_t
+cpu_get_effective_speed(void)
+{
+    if (cpu_s == NULL)
+        return 0;
+
+    return cpu_effective_speed_override
+               ? cpu_effective_speed_override
+               : cpu_s->rspeed;
+}
+
+/*
+ * Set or clear the machine/chipset-owned effective clock override.
+ *
+ * Passing zero restores the configured speed.  Passing cpu_s->rspeed is
+ * normalized to the same zero state, which prevents a stale explicit value
+ * from surviving a later CPU selection.  pc_speed_changed() updates the timer
+ * and scheduler users only when the effective rate has actually changed.
+ */
+void
+cpu_set_effective_speed(uint32_t speed)
+{
+    if ((cpu_s == NULL) || (speed == cpu_s->rspeed))
+        speed = 0;
+
+    if (cpu_effective_speed_override == speed)
+        return;
+
+    cpu_effective_speed_override = speed;
+    pc_speed_changed();
 }
 
 void
@@ -1882,7 +1932,9 @@ cpu_set(void)
 void
 cpu_close(void)
 {
-    cpu_inited = 0;
+    /* A machine-owned override must never leak into the next CPU. */
+    cpu_effective_speed_override = 0;
+    cpu_inited                    = 0;
 }
 
 void

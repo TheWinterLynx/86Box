@@ -649,6 +649,10 @@ extern int             machine_at_micronics386px_init(const machine_t *);
 extern int             machine_at_acc386_init(const machine_t *);
 
 /* C&T 386/AT */
+#ifdef EMU_DEVICE_H
+extern const device_t  hpvectra386_board_device;
+#endif
+extern int             machine_at_hpvectra386_init(const machine_t *);
 extern int             machine_at_ecs386_init(const machine_t *);
 extern int             machine_at_spc6000a_init(const machine_t *);
 extern int             machine_at_tandy4000_init(const machine_t *);

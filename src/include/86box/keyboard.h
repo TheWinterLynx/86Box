@@ -151,6 +151,7 @@ typedef struct scancode {
 #define KBC_FLAG_IS_CLONE  0x40000000
 #define KBC_FLAG_IS_GREEN  0x20000000
 #define KBC_FLAG_IS_TYPE2  0x10000000
+#define KBC_FLAG_FAST_A20_COMMANDS 0x08000000 /* Complete DDh/DFh on port write. */
 
 #ifdef __cplusplus
 extern "C" {
