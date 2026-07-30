@@ -107,6 +107,7 @@ uint8_t ht216_in(uint16_t addr, void *priv);
 #define BIOS_VIDEO7_VGA_1024I_704_HP_HI_PATH  "roms/video/video7/Headland Video 7 VGA 1024i odd v7.04 27C256 HI.bin"
 #define BIOS_RADIUS_SVGA_MULTIVIEW_PATH "roms/video/video7/U18.BIN"
 #define BIOS_HT216_32_PATH              "roms/video/video7/HT21632.BIN"
+#define BIOS_HPVECTRA386N_VIDEO_PATH    "roms/machines/vectra386n/HP_Vectra_386-20_D2480_BIOS.BIN"
 
 static video_timings_t timing_v7vga_isa = { .type = VIDEO_ISA, .write_b = 3, .write_w = 3, .write_l = 6, .read_b = 5, .read_w = 5, .read_l = 10 };
 static video_timings_t timing_v7vga_mca = { .type = VIDEO_MCA, .write_b = 4, .write_w = 5, .write_l = 10, .read_b = 5, .read_w = 5, .read_l = 10 };
@@ -1777,6 +1778,25 @@ v7_vga_1024i_init(const device_t *info)
     return ht216;
 }
 
+/*
+ * HP Vectra 386/20N onboard Video Seven VGA 1024i / HT208.
+ *
+ * The first 32 KiB of the combined D2480 image are the HP Video Seven option
+ * ROM.  Map that exact slice at the standard C0000h VGA address.
+ */
+static void *
+hpvectra386n_ht208_init(const device_t *info)
+{
+    ht216_t *ht216 = ht216_init(info, 1U << 19, 0);
+
+    rom_init(&ht216->bios_rom,
+             BIOS_HPVECTRA386N_VIDEO_PATH,
+             0x000c0000, 0x8000, 0x7fff, 0,
+             MEM_MAPPING_EXTERNAL);
+
+    return ht216;
+}
+
 static void *
 ht216_pb410a_init(const device_t *info)
 {
@@ -1959,6 +1979,20 @@ const device_t v7_vga_1024i_device = {
     .speed_changed = ht216_speed_changed,
     .force_redraw  = ht216_force_redraw,
     .config        = v7_vga_1024i_config
+};
+
+const device_t hpvectra386n_ht208_device = {
+    .name          = "Video 7 VGA 1024i (HT208) On-Board (HP Vectra 386/20N)",
+    .internal_name = "hpvectra386n_ht208",
+    .flags         = DEVICE_ISA,
+    .local         = 0x7140, /* HT208 */
+    .init          = hpvectra386n_ht208_init,
+    .close         = ht216_close,
+    .reset         = NULL,
+    .available     = NULL,
+    .speed_changed = ht216_speed_changed,
+    .force_redraw  = ht216_force_redraw,
+    .config        = NULL
 };
 
 const device_t ht216_32_pb410a_device = {

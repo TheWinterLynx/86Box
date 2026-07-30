@@ -85,6 +85,7 @@ add_library(chipset OBJECT
     sis_5595_pmu.c
     sis_55xx.c
     sl82c461.c
+    tact83000.c
     stpc.c
     via_vt82c49x.c
     via_vt82c505.c

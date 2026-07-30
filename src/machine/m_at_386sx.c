@@ -44,6 +44,60 @@
 #include <86box/machine.h>
 #include <86box/sound.h>
 
+/*
+ * HP Vectra 386/16N and 386/20N (D2480 BIOS) machine assembly.
+ *
+ * The combined 128 KiB image contains the onboard Video Seven/Headland video
+ * BIOS in its first 32 KiB and the HP system BIOS in its second 64 KiB.  The
+ * machine-specific board device owns the DPU, EEPROM and configurable legacy
+ * I/O, while the TACT83000 device owns chipset register and memory behaviour.
+ */
+int
+machine_at_hpvectra386n_init(const machine_t *model)
+{
+    int ret;
+
+    ret = bios_load_linear(
+        "roms/machines/vectra386n/HP_Vectra_386-20_D2480_BIOS.BIN",
+        0x000e0000,
+        131072,
+        0
+    );
+
+    /*
+     * Keep the complete image in the global ROM buffer for the TACT83000 high
+     * alias.  The normal low system-BIOS mapping exposes only F0000h-FFFFFh.
+     * The onboard HT208 initializer maps the embedded video-ROM slice at C0000h.
+     */
+    if (ret) {
+        mem_mapping_set_addr(&bios_mapping, 0x000f0000, 0x00010000);
+        mem_mapping_set_exec(&bios_mapping, &rom[0x00010000]);
+    }
+
+    if (bios_only || !ret)
+        return ret;
+
+    machine_at_common_init(model);
+
+    /* HP-specific DPU, board latch, EEPROM and configurable onboard I/O. */
+    device_add(&hpvectra386n_board_device);
+
+    /*
+     * SW1/3 equivalent: instantiate the onboard HT208 only when Internal video
+     * is selected.  External adapters leave the onboard VGA and its ROM absent.
+     */
+    if (gfxcard[0] == VID_INTERNAL)
+        device_add(machine_get_vid_device(machine));
+
+    device_add(&tact83000_device);
+
+    /* The BIOS uses the real AT 8042 for keyboard status, reset and A20. */
+    device_add_params(machine_get_kbc_device(machine),
+                      (void *) model->kbc_params);
+
+    return ret;
+}
+
 /* ISA */
 /*
  * Current bugs:
