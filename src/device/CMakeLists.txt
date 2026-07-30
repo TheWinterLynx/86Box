@@ -26,6 +26,8 @@ add_library(dev OBJECT
     clock_ics9xxx.c
     dell_jumper.c
     hasp.c
+    hpvectra386.c
+    hpvectra386n.c
     hwm.c
     hwm_gl518sm.c
     hwm_lm75.c
