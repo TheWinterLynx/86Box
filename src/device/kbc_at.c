@@ -2667,6 +2667,26 @@ kbc_at_port_2_write(uint16_t port, uint8_t val, void *priv)
 
     dev->status |= STAT_CD;
 
+    /* BEGIN KBC FAST A20 COMMANDS */
+    /*
+     * Some firmware issues the direct 8042 DDh/DFh Gate A20 commands as soon
+     * as IBF becomes clear.  A controller carrying the opt-in flag completes
+     * those commands on the I/O write, preventing a later byte from replacing
+     * an unprocessed command in the generic asynchronous input buffer.
+     */
+    if ((dev->flags & KBC_FLAG_FAST_A20_COMMANDS) &&
+        fast_a20 &&
+        ((val == 0xdd) || (val == 0xdf))) {
+        write_p2_fast_a20(dev, (dev->p2 & 0xfd) | (val & 0x02));
+
+        dev->wantdata = 0;
+        dev->state    = STATE_MAIN_IBF;
+        dev->status  &= ~STAT_IFULL;
+        return;
+    }
+    /* END KBC FAST A20 COMMANDS */
+
+
     if (fast_a20 && (val == 0xd1)) {
         kbc_at_log("ATkbc: write P2\n");
         dev->wantdata  = 1;

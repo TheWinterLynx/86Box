@@ -21,6 +21,7 @@ add_library(chipset OBJECT
     acc2168.c
     cs8220.c
     cs8230.c
+    cs8233.c
     ali1429.c
     ali1435.c
     ali1489.c

@@ -235,6 +235,60 @@ machine_at_acc386_init(const machine_t *model)
     return ret;
 }
 
+/*
+ * HP Vectra 386/25 (D2360) machine assembly.
+ *
+ * The D2360 stores its 64 KB system BIOS in interleaved even/odd ROMs.  The
+ * machine then reuses the common AT platform and adds only the board-specific
+ * HP device and the C&T CS8233 chipset.  This keeps HP behaviour out of global
+ * 86Box devices and lets the configured CPU remain a normal 386DX/25.
+ */
+int
+machine_at_hpvectra386_init(const machine_t *model)
+{
+    nvr_t *nvr;
+    int    ret;
+
+    /* Load the two 32 KB ROM halves into the standard F0000h reset window. */
+    ret = bios_load_interleaved("roms/machines/vectra386/D2360/EVEN.BIN",
+                                "roms/machines/vectra386/D2360/ODD.BIN",
+                                0x000f0000, 65536, 0);
+
+    if (bios_only || !ret)
+        return ret;
+
+    /* Create the common AT core: DMA, PIC, PIT, NVR/RTC and shared buses. */
+    machine_at_common_init(model);
+
+    /*
+     * machine_at_common_init() has already instantiated the generic AT NVR.
+     * Link that same object to the D2360 board device, which owns only the HP
+     * status latch and HP-specific CMOS fields/checksum.
+     */
+    nvr = (nvr_t *) device_get_priv(machine_get_nvr_device(machine));
+    if (nvr == NULL)
+        return 0;
+
+    device_add_linked(&hpvectra386_board_device, nvr);
+
+    /* Add the indexed CS8233 register, shadow, cache and clock behaviour. */
+    device_add(&cs8233_device);
+
+    /* The D2360 uses the standard AT floppy controller when selected. */
+    if (fdc_current[0] == FDC_INTERNAL)
+        device_add(&fdc_at_device);
+
+    /*
+     * Instantiate the real AT 8042 selected by the machine-table entry.  This
+     * is essential: the BIOS uses the KBC for keyboard status, reset and A20;
+     * replacing or omitting it would make early POST diagnostics fail.
+     * The HP-HIL controller advertised by the physical machine is not emulated.
+     */
+    device_add_params(machine_get_kbc_device(machine), (void *) model->kbc_params);
+
+    return ret;
+}
+
 /* C&T 386/AT */
 int
 machine_at_ecs386_init(const machine_t *model)
