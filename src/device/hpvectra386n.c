@@ -28,6 +28,7 @@
 #include <86box/serial.h>
 #include <86box/nvr.h>
 #include <86box/nmc93cxx.h>
+#include <86box/video.h>
 
 #define HPVECTRA386N_DPU_INDEX_PORT         0x002c
 #define HPVECTRA386N_DPU_DATA_PORT          0x002e
@@ -48,6 +49,14 @@
  * writable EEPROM-inhibit latch, and bit 4 is replaced by EEPROM DO/READY.
  */
 #define HPVECTRA386N_BOARD_INPUTS_DEFAULT   0xf7
+
+/*
+ * D2480 tests bit 0 of port 009Bh before entering the HP-specific shadow
+ * procedure for the embedded Video Seven/HT208 ROM. The input follows the
+ * physical SW1/3 state: high while onboard VGA is enabled and low when an
+ * external display adapter is selected.
+ */
+#define HPVECTRA386N_BOARD_INTERNAL_VGA_ENABLED 0x01
 
 #define HPVECTRA386N_DPU_REG_COUNT          256U
 #define HPVECTRA386N_DPU_REG_MASK           (HPVECTRA386N_DPU_REG_COUNT - 1U)
@@ -205,6 +214,14 @@ hpvectra386n_board_read(uint16_t port, void *priv)
     bool eeprom_do;
 
     (void) port;
+
+    /*
+     * Emulate both effects of SW1/3 consistently. The machine initializer
+     * already omits the HT208 device when external video is selected; this
+     * input tells D2480 to skip the embedded-video ROM shadow procedure too.
+     */
+    if (gfxcard[0] != VID_INTERNAL)
+        value &= (uint8_t) ~HPVECTRA386N_BOARD_INTERNAL_VGA_ENABLED;
 
     if (dev->eeprom_inhibit)
         value |= HPVECTRA386N_EEPROM_INHIBIT;
